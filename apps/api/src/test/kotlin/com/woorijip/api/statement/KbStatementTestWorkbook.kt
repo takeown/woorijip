@@ -8,9 +8,12 @@ object KbStatementTestWorkbook {
     fun create(
         includeRequiredHeader: Boolean = true,
         totalBilledAmount: Long = 109_277,
+        statementPeriod: String = "202607",
+        installmentSequence: Long = 2,
+        installmentAmount: Long = 600_000,
     ): ByteArray {
         val workbook = XSSFWorkbook()
-        val sheet = workbook.createSheet("202607_usage")
+        val sheet = workbook.createSheet("${statementPeriod}_usage")
 
         if (includeRequiredHeader) {
             sheet.createRow(1).apply {
@@ -53,13 +56,13 @@ object KbStatementTestWorkbook {
             text(2, "비자051")
             text(3, "할부")
             text(4, "테스트 할부 가맹점")
-            number(6, 600_000)
+            number(6, installmentAmount)
             number(7, 6)
-            number(8, 2)
+            number(8, installmentSequence)
             number(9, 100_000)
             number(10, 500)
-            number(11, 4)
-            number(12, 400_000)
+            number(11, 6 - installmentSequence)
+            number(12, installmentAmount - 100_000 * installmentSequence)
         }
         sheet.createRow(6).apply {
             text(4, "무이자혜택금액")

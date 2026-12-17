@@ -43,6 +43,20 @@ Spring API ──▶ PostgreSQL
 
 중간에 문제가 생기면 `error/ApiExceptionHandler.kt`가 받아서 오류 JSON을 만든다.
 
+로그인 후 개인정보 동의는 다음 경로를 지난다.
+
+| 순서 | 파일 | 하는 일 |
+| --- | --- | --- |
+| 1 | `auth/AuthController.kt` | 현재 사용자와 현재 방침 버전별 동의 상태를 함께 반환한다 |
+| 2 | `privacy/PrivacyConsentController.kt` | 필수 개인정보 처리 동의와 선택 AI 국외 이전 동의를 분리해 받는다 |
+| 3 | `privacy/PrivacyConsentService.kt` | 현재 버전 동의 여부를 판단하고 AI 기능 실행 전 선택 동의를 검사한다 |
+| 4 | `privacy/PrivacyConsentRepository.kt` | 사용자별 동의·철회 이벤트를 시각순으로 저장하고 최신 상태를 조회한다 |
+| 5 | `V18__create_privacy_consent_events.sql` | 버전별 동의 이력을 사용자 소유 데이터로 보존한다 |
+
+웹은 필수 동의 전 앱 내용을 렌더링하지 않는다. AI 거래 초안, 자유 형식 가계 분석과
+카드 캡처 분석 Service는 OpenAI 호출 전에 선택 동의를 다시 검사한다. 가계 분석은
+동의하지 않은 household 구성원의 거래도 외부 전송 목록에서 제외한다.
+
 읽는 순서를 하나만 고르라면 **Controller → Service → Repository**다. 이 세 개만
 따라가면 대부분의 기능을 이해할 수 있다.
 
@@ -63,10 +77,11 @@ AI 자연어 거래 입력은 다음 경로를 지난다.
 | 순서 | 파일 | 하는 일 |
 | --- | --- | --- |
 | 1 | `ai/AiTransactionDraftController.kt` | 최대 세 개의 사용자 메시지 형식과 길이를 검증한다 |
-| 2 | `ai/AiSensitiveInputGuard.kt` | 외부 전송 금지 데이터가 있으면 요청을 400으로 거부한다 |
-| 3 | `ai/AiTransactionDraftService.kt` | 메시지를 한 거래 문맥으로 합치고 현재 시각과 내부 사용자 ID를 생성 문맥에 넣는다 |
-| 4 | `ai/OpenAiTransactionDraftGenerator.kt` | 프롬프트와 응답 스키마를 만들고 Responses API를 호출한다 |
-| 5 | `ai/AiTransactionDraftService.kt` | 모델 출력을 서버 규칙으로 검증하고 household 구성원 결제자로 변환한다 |
+| 2 | `privacy/PrivacyConsentService.kt` | 현재 OpenAI 국외 이전 동의가 없으면 요청을 403으로 거부한다 |
+| 3 | `ai/AiSensitiveInputGuard.kt` | 외부 전송 금지 데이터가 있으면 요청을 400으로 거부한다 |
+| 4 | `ai/AiTransactionDraftService.kt` | 메시지를 한 거래 문맥으로 합치고 현재 시각과 내부 사용자 ID를 생성 문맥에 넣는다 |
+| 5 | `ai/OpenAiTransactionDraftGenerator.kt` | 프롬프트와 응답 스키마를 만들고 Responses API를 호출한다 |
+| 6 | `ai/AiTransactionDraftService.kt` | 모델 출력을 서버 규칙으로 검증하고 household 구성원 결제자로 변환한다 |
 
 기간별 지출 통계와 반복 지출 설명은 다음 경로를 지난다.
 
@@ -104,11 +119,11 @@ AI 자연어 거래 입력은 다음 경로를 지난다.
 | 순서 | 파일 | 하는 일 |
 | --- | --- | --- |
 | 1 | `statistics/SpendingAnalysisController.kt` | 최대 200자의 질문 형식을 검증한다 |
-| 2 | `statistics/SpendingAnalysisService.kt` | 질문의 민감정보, 거래 존재 여부와 일일 한도를 확인하고 요청별 도구를 만든다 |
+| 2 | `statistics/SpendingAnalysisService.kt` | 요청자의 국외 이전 동의, 질문의 민감정보, 분석 가능한 거래와 일일 한도를 확인하고 요청별 도구를 만든다 |
 | 3 | `ai/SpendingAnalysisAiConfig.kt` | Spring AI 2.1의 Responses 모델과 최대 4회 도구 실행을 구성한다 |
 | 4 | `ai/OpenAiSpendingAnalysisGenerator.kt` | 질문과 서울 시각을 보내고 Spring AI가 조회 도구 호출·결과 전달을 이어간다 |
 | 5 | `statistics/SpendingAnalysisTools.kt` | 날짜·카테고리를 검증하고 인증된 사용자와 household를 고정해 조회한다 |
-| 6 | `statistics/SpendingAnalysisRepository.kt` | 조건에 맞는 전체 거래를 카테고리별로 합산하고 금액순 근거 거래를 제한 조회한다 |
+| 6 | `statistics/SpendingAnalysisRepository.kt` | 결제자의 최신 국외 이전 동의 조건을 거래 존재 여부, 카테고리별 합계와 금액순 근거 조회에 공통 적용한다 |
 | 7 | `statistics/SpendingAnalysisService.kt` | 모델의 근거 참조를 이번 요청에서 실제 전달한 거래와 대조한다 |
 
 도구는 서울 날짜 기준 시작·종료일 포함 최대 366일, 카테고리와 나·배우자 필터만 받는다.
@@ -122,11 +137,28 @@ AI 자연어 거래 입력은 다음 경로를 지난다.
 근거가 하나라도 있거나 유효한 근거가 없는 성공 답변은 거부한다. 질문과 응답은 저장하지
 않고 `store: false`, HMAC `safety_identifier`를 유지한다. 기본 한도는 household별 하루
 20개 질문, 질문당 최대 4회 조회, 모델 호출당 출력 500토큰이며 외부 호출 재시도는 없다.
-거래가 전혀 없으면 모델 호출·횟수 차감 없이 응답하고, 조건에 맞는 거래가 없는지는 모델이
-도구로 확인하므로 질문 1회를 사용한다. API 요청·응답 형식은 기존과 같다.
+현재 방침에 동의한 결제자의 거래가 전혀 없으면 모델 호출·횟수 차감 없이 `NO_DATA`를 반환한다.
+분석 가능한 거래는 있지만 질문 조건에 맞는 거래가 없으면 모델이 도구로 확인하므로 질문 1회를 사용한다.
+API 요청·응답 형식은 기존과 같다.
 
 Spring Boot 4.2와 Spring AI 2.1을 사용한다. 자동 설정 starter 대신 분석 전용 모델·채팅
 모듈과 명시적 설정을 사용하며 자연어 거래 초안은 기존 RestClient 경로를 유지한다.
+
+카드 앱 이용내역 캡처는 다음 경로를 지난다.
+
+| 순서 | 파일 | 하는 일 |
+| --- | --- | --- |
+| 1 | capture/CaptureController.kt | 인증, 카드사·연도와 multipart 파일 한도를 검증한다 |
+| 2 | `capture/CaptureService.kt` | 국외 이전 동의와 동시 처리 제한을 확인하고 안전검사를 요청한다 |
+| 3 | `capture/CaptureImageSafetyGate.kt` | 형식과 크기를 검사하고 OCR 좌표로 승인번호 등을 가린 PNG를 돌려준다 |
+| 4 | capture/OpenAiCaptureGenerator.kt | store false, HMAC safety identifier와 strict JSON Schema로 Responses API를 호출한다 |
+| 5 | capture/CaptureBatchService.kt | 후보의 결제자 소유권·중복·분류 추천을 확인하고 기존 TransactionService로 한 묶음 저장한다 |
+| 6 | V17__create_capture_batches.sql | 묶음 저장의 UUID·내용 fingerprint·저장 건수와 캡처 일일 사용량을 보존한다 |
+
+로컬 OCR은 민감정보 차단과 마스킹에 사용한다. `CaptureService`는 안전검사 성공 후에만
+가구별 일일 사용량을 차감하고, 새로 인코딩한 PNG만 generator에 전달한다. 금지 정보가
+감지되거나 OCR이 실패하면 외부 요청을 보내지 않는다. 사용자가 선택한 후보만 저장하며 저장 직전에 기존 거래와
+같은 묶음 내부의 중복을 다시 확인한다.
 
 AI 요청에서 `AiSensitiveInputGuard`는 금지 데이터를 외부 전송 직전에 검사하고,
 `OpenAiSafetyIdentifier`는 내부 사용자 ID를 HMAC 가명 식별자로 바꾼다. 허용 전송
@@ -177,6 +209,8 @@ Base64 URL 형식의 불투명한 문자열로 표현하지만, 무결성을 보
 카드 결제인데 카드사가 비어 있지는 않은지 확인한다. 별도 잔액을 사용하는 거래는
 `StoredValueAccountService`와 함께 계정을 잠그고 잔액 부족 여부를 확인한 뒤 사용 변동을
 저장한다. 카드와 QR은 결제 경로이며 온누리상품권과 임산부 바우처는 잔액 계정이다.
+할부 개월은 잔액 계정을 사용하지 않는 카드 거래에 입력할 수 있다. 거래 응답과 일별
+통계 상세 응답에 할부 개월을 제공해 각 화면의 거래 수정에서 기존 값을 유지할 수 있다.
 
 `@Transactional`이 붙은 함수는 **중간에 실패하면 그때까지 한 일이 전부 취소된다.**
 거래를 저장하고 태그를 저장하는 두 단계 중 뒤가 실패하면 앞도 없던 일이 된다.
@@ -215,6 +249,9 @@ ID의 태그만 추가로 조회한다. 새 거래가 앞에 추가돼도 offset
 `KbCardStatementParser`는 XLSX를, `HyundaiCardStatementParser`는 HTML 기반 XLS를 읽어 같은
 `StatementCandidate`로 변환한다. 현대카드 온누리 청구할인 행은 거래 후보로 만들지 않고
 바로 앞 구매 후보에 `ONNURI_GIFT_CERTIFICATE` 잔액 힌트를 기록한다.
+`CardStatementMatcher`는 누락 또는 불일치인 후속 할부 회차와 할부 정보가 불분명한 행을
+`REVIEW_REQUIRED`로 표시한다. `CardStatementApplyService`가 반영 시점에 다시 대조해
+이 상태의 행으로 소비 거래를 추가하거나 수정하려는 요청을 거부한다.
 
 ### 별도 잔액 — 상품권과 바우처
 
@@ -287,6 +324,7 @@ fun create(currentUser: CurrentUser, @Valid @RequestBody request: CreateTransact
 | 카테고리 목록 변경 | `transaction/TransactionClassification.kt` + 새 Flyway 파일(CHECK 제약도 함께) |
 | 상품권·바우처 잔액 변경 | `storedvalue/StoredValueAccountController.kt` → `StoredValueAccountService.kt` → `StoredValueAccountRepository.kt` |
 | 카드사 명세서 형식 추가 | `statement/CardStatementParser.kt` 구현 → parser 테스트 → 공통 대조·반영 테스트 |
+| 카드 앱 캡처 지원 변경 | `capture/CaptureController.kt` → `CaptureImageSafetyGate.kt` → `OpenAiCaptureGenerator.kt` → `CaptureBatchService.kt` |
 | 가맹점 분류 추천 변경 | `transaction/MerchantClassificationRuleController.kt` → `MerchantClassificationRuleService.kt` → `MerchantClassificationRuleRepository.kt` |
 | 새 API 주소 추가 | 해당 도메인 폴더에 Controller 함수 추가 |
 | 검증 규칙 변경 | 단순 형식이면 요청 클래스의 `@field:` 표시, 판단이 필요하면 Service |

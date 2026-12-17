@@ -353,7 +353,10 @@ function DailyTransactionDetails({
                       {transaction.description ? <p className="mt-1 text-stone-600">{transaction.description}</p> : null}
                     </td>
                     <td className="whitespace-nowrap px-3 py-4 align-top text-stone-700">{transaction.payerLabel}</td>
-                    <td className="whitespace-nowrap px-3 py-4 align-top text-stone-700">{transaction.paymentMethodLabel}</td>
+                    <td className="whitespace-nowrap px-3 py-4 align-top text-stone-700">
+                      {transaction.paymentMethodLabel}
+                      {transaction.installmentMonths ? <p className="mt-1 text-xs">{transaction.installmentMonths}개월 할부</p> : null}
+                    </td>
                     <td className="px-3 py-4 align-top text-stone-700">
                       <p>{transaction.categoryLabel}</p>
                       {transaction.tagLabels.length > 0 ? <p className="mt-1 text-xs text-stone-600">{transaction.tagLabels.join(" · ")}</p> : null}
@@ -385,7 +388,9 @@ function DailyTransactionDetails({
                 {transaction.description ? <p className="mt-1 text-sm text-stone-700 [overflow-wrap:anywhere]">{transaction.description}</p> : null}
                 <p className="mt-2 text-xs leading-5 text-stone-600">
                   <span className="font-ui tabular-nums">{transactionTimeFormatter.format(new Date(transaction.occurredAt))}</span>{" "}
-                  · {transaction.payerLabel} · {transaction.paymentMethodLabel} · {transaction.categoryLabel}
+                  · {transaction.payerLabel} · {transaction.paymentMethodLabel}
+                  {transaction.installmentMonths ? ` · ${transaction.installmentMonths}개월 할부` : ""}
+                  {` · ${transaction.categoryLabel}`}
                   {transaction.tagLabels.length > 0 ? ` · ${transaction.tagLabels.join(" · ")}` : ""}
                 </p>
                 <button

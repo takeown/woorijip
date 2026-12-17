@@ -11,6 +11,7 @@ enum class StatementMatchStatus {
     MISSING,
     DUPLICATE_SUSPECTED,
     MISMATCH,
+    REVIEW_REQUIRED,
 }
 
 data class StatementMatch(
@@ -96,7 +97,14 @@ class CardStatementMatcher {
             }
 
         return candidates.map { candidate ->
-            checkNotNull(results[candidate.sourceRow])
+            val match = checkNotNull(results[candidate.sourceRow])
+            if (candidate.requiresInstallmentReview &&
+                (match.status == StatementMatchStatus.MISSING || match.status == StatementMatchStatus.MISMATCH)
+            ) {
+                match.copy(status = StatementMatchStatus.REVIEW_REQUIRED)
+            } else {
+                match
+            }
         }
     }
 

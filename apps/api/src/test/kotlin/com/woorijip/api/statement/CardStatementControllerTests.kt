@@ -81,15 +81,16 @@ class CardStatementControllerTests(
                 jsonPath("$.totalBilledAmount") { value(109277) }
                 jsonPath("$.adjustmentCount") { value(2) }
                 jsonPath("$.matchedCount") { value(1) }
-                jsonPath("$.missingCount") { value(2) }
+                jsonPath("$.missingCount") { value(1) }
                 jsonPath("$.duplicateSuspectedCount") { value(0) }
                 jsonPath("$.mismatchCount") { value(0) }
+                jsonPath("$.reviewRequiredCount") { value(1) }
                 jsonPath("$.candidates.length()") { value(3) }
                 jsonPath("$.candidates[0].merchant") { value("세븐일레븐 테스트점") }
                 jsonPath("$.candidates[0].matchStatus") { value("MATCHED") }
                 jsonPath("$.candidates[0].transactionIds[0]") { value(matchedTransactionId) }
                 jsonPath("$.candidates[1].type") { value("INSTALLMENT") }
-                jsonPath("$.candidates[1].matchStatus") { value("MISSING") }
+                jsonPath("$.candidates[1].matchStatus") { value("REVIEW_REQUIRED") }
                 jsonPath("$.candidates[2].type") { value("FEE") }
                 jsonPath("$.candidates[2].matchStatus") { value("MISSING") }
             }
@@ -97,6 +98,51 @@ class CardStatementControllerTests(
         assertEquals(1, transactionRepository.count())
         assertEquals(1, countRows("card_statement_imports"))
         assertEquals(3, countRows("card_statement_candidates"))
+    }
+
+    @Test
+    fun `records an installment once and prevents later statements from creating or changing the purchase`() {
+        googleAccountService.provision(TestOidcUsers.allowed())
+        val firstStatement = validStatement(
+            KbStatementTestWorkbook.create(statementPeriod = "202606", installmentSequence = 1),
+        )
+        val first = objectMapper.readTree(previewStatement(firstStatement).response.contentAsString)
+        val firstImport = first.path("importId").longValue()
+        val sourceRow = first.path("candidates").path(1).path("sourceRow").intValue()
+        mockMvc.post("/card-statements/$firstImport/apply") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"candidates":[{"sourceRow":$sourceRow,"category":"LIVING"}]}"""
+        }.andExpect { status { isOk() } }
+        val purchase = transactionRepository.findAll().single()
+        assertEquals(600_000L, purchase.amount)
+        assertEquals(6, purchase.installmentMonths)
+
+        val later = objectMapper.readTree(previewStatement().response.contentAsString)
+        val laterImport = later.path("importId").longValue()
+        assertEquals("MATCHED", later.path("candidates").path(1).path("matchStatus").asString())
+        mockMvc.post("/card-statements/$laterImport/apply") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"candidates":[{"sourceRow":$sourceRow,"category":"LIVING"}]}"""
+        }.andExpect { status { isBadRequest() } }
+
+        val changedStatement = validStatement(KbStatementTestWorkbook.create(installmentAmount = 601_000))
+        val changed = objectMapper.readTree(previewStatement(changedStatement).response.contentAsString)
+        val changedImport = changed.path("importId").longValue()
+        assertEquals("REVIEW_REQUIRED", changed.path("candidates").path(1).path("matchStatus").asString())
+        mockMvc.post("/card-statements/$changedImport/apply") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """
+                {"corrections":[{"sourceRow":$sourceRow,"transactionId":${purchase.id},
+                "expectedMerchant":"${purchase.merchant}","expectedAmount":600000}]}
+            """.trimIndent()
+        }.andExpect { status { isBadRequest() } }
+        assertEquals(purchase, transactionRepository.findAll().single())
     }
 
     @Test
@@ -446,11 +492,11 @@ class CardStatementControllerTests(
             }
     }
 
-    private fun validStatement() = MockMultipartFile(
+    private fun validStatement(bytes: ByteArray = KbStatementTestWorkbook.create()) = MockMultipartFile(
         "file",
         "kb-statement.xlsx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        KbStatementTestWorkbook.create(),
+        bytes,
     )
 
     private fun validHyundaiStatement() = MockMultipartFile(
@@ -471,10 +517,10 @@ class CardStatementControllerTests(
         """.trimIndent().toByteArray(),
     )
 
-    private fun previewStatement() =
+    private fun previewStatement(statement: MockMultipartFile = validStatement()) =
         mockMvc
             .multipart("/card-statements/preview") {
-                file(validStatement())
+                file(statement)
                 with(allowedOidcLogin())
                 with(csrf())
             }.andExpect {

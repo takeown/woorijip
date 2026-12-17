@@ -17,6 +17,7 @@ const transaction: EditableTransaction = {
   paymentMethod: "CARD",
   cardIssuer: "SHINHAN",
   storedValueAccountId: null,
+  installmentMonths: 3,
   occurredAt: "2026-07-21T03:30:00Z",
   createdAt: "2026-07-21T03:30:00Z",
   updatedAt: "2026-07-21T03:30:00Z",
@@ -56,6 +57,7 @@ describe("TransactionEditForm", () => {
     await user.clear(merchant);
     await user.type(merchant, "수정한 가맹점");
     await user.selectOptions(screen.getByLabelText("카테고리"), "LIVING");
+    expect((screen.getByRole("spinbutton", { name: /할부 개월/ }) as HTMLInputElement).value).toBe("3");
     await user.click(screen.getByRole("button", { name: "수정 저장" }));
 
     const request = fetchMock.mock.calls[1];
@@ -66,6 +68,7 @@ describe("TransactionEditForm", () => {
       merchant: "수정한 가맹점",
       category: "LIVING",
       tags: ["RECURRING_PAYMENT"],
+      installmentMonths: 3,
     });
     expect(onChanged).toHaveBeenCalledOnce();
   });

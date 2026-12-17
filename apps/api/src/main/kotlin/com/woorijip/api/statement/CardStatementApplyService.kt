@@ -122,6 +122,9 @@ class CardStatementApplyService(
                 throw InvalidCardStatementException("취소 또는 0원 이하 거래는 새 거래로 반영할 수 없습니다.")
             }
             val match = requireNotNull(matchesBySourceRow[candidate.sourceRow])
+            if (match.status == StatementMatchStatus.REVIEW_REQUIRED) {
+                throw InvalidCardStatementException("할부의 첫 회차인지 확인할 수 있는 항목만 거래에 반영할 수 있습니다.")
+            }
             if (match.status != StatementMatchStatus.MISSING) {
                 throw InvalidCardStatementException("현재 누락 상태인 명세서 거래만 반영할 수 있습니다.")
             }
@@ -137,6 +140,7 @@ class CardStatementApplyService(
                     tags = selection.tags,
                     paymentMethod = PaymentMethod.CARD,
                     cardIssuer = statementImport.cardIssuer,
+                    installmentMonths = candidate.installmentMonths.takeIf { candidate.type == StatementEntryType.INSTALLMENT },
                     storedValueAccountId = candidate.storedValueAccountType?.let { accountType ->
                         storedValueAccountRepository
                             .findActiveByHouseholdIdAndOwnerUserIdAndAutomationKey(
@@ -185,6 +189,9 @@ class CardStatementApplyService(
                 throw InvalidCardStatementException("취소 또는 0원 이하 거래로 기존 거래를 수정할 수 없습니다.")
             }
             val match = requireNotNull(matchesBySourceRow[candidate.sourceRow])
+            if (match.status == StatementMatchStatus.REVIEW_REQUIRED) {
+                throw InvalidCardStatementException("할부의 첫 회차인지 확인할 수 있는 항목만 거래에 반영할 수 있습니다.")
+            }
             if (
                 match.status == StatementMatchStatus.MATCHED &&
                 match.transactionIds == listOf(correction.transactionId)

@@ -14,6 +14,9 @@ import com.woorijip.api.household.HouseholdMembershipRepository
 import com.woorijip.api.household.HouseholdRepository
 import com.woorijip.api.identity.AppUser
 import com.woorijip.api.identity.AppUserRepository
+import com.woorijip.api.privacy.PrivacyConsentRepository
+import com.woorijip.api.privacy.PrivacyConsentService
+import com.woorijip.api.privacy.PrivacyConsentType
 import com.woorijip.api.transaction.CardIssuer
 import com.woorijip.api.transaction.PaymentMethod
 import com.woorijip.api.transaction.Transaction
@@ -72,11 +75,14 @@ class SpendingAnalysisControllerTests(
     @Autowired private val transactionRepository: TransactionRepository,
     @Autowired private val analysisRepository: SpendingAnalysisRepository,
     @Autowired private val objectMapper: ObjectMapper,
+    @Autowired private val privacyConsentService: PrivacyConsentService,
 ) {
     @Test
     fun `responses tool loop keeps storage disabled pseudonymizes users and sends only safe query data`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "안전한 거래", 8_000)
+        val partnerId = createMember(currentUser.householdId, "배우자")
+        saveTransaction(currentUser.householdId, partnerId, "비공개 거래", 37_000)
         val tools = toolsFor(currentUser)
         withResponsesServer({ number -> if (number == 1) toolResponse(number) else answerResponse() }) { generator, requests ->
             val result = generator.generate("8월 식비 알려줘", SpendingAnalysisGenerationContext(currentUser.id, now, tools))
@@ -95,13 +101,14 @@ class SpendingAnalysisControllerTests(
             val input = requests[1].path("input").toString()
             assertTrue(input.contains("function_call_output"))
             assertTrue(input.contains("8000"))
+            assertFalse(input.contains("비공개 거래"))
             assertFalse(input.contains(currentUser.displayName))
         }
     }
 
     @Test
     fun `responses tool loop terminates when the model keeps requesting tools`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "마트", 1_000)
         val tools = toolsFor(currentUser)
         withResponsesServer(::toolResponse) { generator, requests ->
@@ -177,7 +184,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `tools aggregate all matching records beyond the evidence budget`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         repeat(201) { saveTransaction(currentUser.householdId, currentUser.id, "마트", 1_000) }
         val tools = toolsFor(currentUser)
         val result = tools.query(SpendingAnalysisQuery("2026-08-01", "2026-08-31", "FOOD", SpendingAnalysisPayer.ME))
@@ -190,8 +197,9 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `tools enforce seoul boundaries category payer and household filters`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         val partnerId = createMember(currentUser.householdId, "배우자 실명")
+        privacyConsentService.update(partnerId, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
         saveTransaction(currentUser.householdId, partnerId, "시작 경계", 2_000, occurredAt = OffsetDateTime.parse("2026-07-31T15:00:00Z"))
         saveTransaction(currentUser.householdId, partnerId, "종료 경계", 3_000, occurredAt = OffsetDateTime.parse("2026-08-31T14:59:59Z"))
         saveTransaction(currentUser.householdId, partnerId, "이전 달", 10_000, occurredAt = OffsetDateTime.parse("2026-07-31T14:59:59Z"))
@@ -199,7 +207,9 @@ class SpendingAnalysisControllerTests(
         saveTransaction(currentUser.householdId, currentUser.id, "나", 40_000)
         saveTransaction(currentUser.householdId, partnerId, "다른 분류", 80_000, category = TransactionCategory.CHILDCARE)
         val otherHouseholdId = createHousehold("다른 집")
-        saveTransaction(otherHouseholdId, createMember(otherHouseholdId, "다른 사람"), "외부 집", 160_000)
+        val otherUserId = createMember(otherHouseholdId, "다른 사람")
+        privacyConsentService.update(otherUserId, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
+        saveTransaction(otherHouseholdId, otherUserId, "외부 집", 160_000)
 
         val tools = SpendingAnalysisTools(analysisRepository, currentUser, AiSensitiveInputGuard(), 200)
         val result = tools.query(SpendingAnalysisQuery("2026-08-01", "2026-08-31", "FOOD", SpendingAnalysisPayer.PARTNER))
@@ -218,7 +228,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `tools remove unsafe merchant details while retaining anonymous full aggregates`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "카드번호 4111-1111-1111-1111", 10_000)
         saveTransaction(currentUser.householdId, currentUser.id, "안전한 거래", 8_000)
         val result = toolsFor(currentUser).query(SpendingAnalysisQuery("2026-08-01", "2026-08-31", "ALL", SpendingAnalysisPayer.ALL))
@@ -231,7 +241,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `tools reject invalid ranges categories and excessive calls`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         val valid = SpendingAnalysisQuery("2026-08-01", "2026-08-31", "ALL", SpendingAnalysisPayer.ALL)
         for (invalid in listOf(
             valid.copy(from = "not-a-date"),
@@ -250,7 +260,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `accepts an empty period only after a real query and consumes one question`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "마트", 1_000)
         mockMvc.post("/statistics/spending-answers") {
             with(allowedOidcLogin())
@@ -273,12 +283,87 @@ class SpendingAnalysisControllerTests(
     }
 
     @Test
-    fun `answers from current household records and returns validated evidence`() {
+    fun `tools exclude a partner without current consent from totals counts and evidence`() {
+        val currentUser = provisionAllowed()
+        val partnerId = createMember(currentUser.householdId, "배우자")
+        saveTransaction(currentUser.householdId, partnerId, "배우자 고액 결제", 200_000)
+        saveTransaction(currentUser.householdId, currentUser.id, "내 결제", 10_000)
+        val query = SpendingAnalysisQuery("2026-08-01", "2026-08-31", "ALL", SpendingAnalysisPayer.ALL)
+        val result = toolsFor(currentUser).query(query)
+
+        assertEquals(10_000L, result.totalAmount)
+        assertEquals(1L, result.transactionCount)
+        assertEquals(listOf(SpendingAnalysisSummary("FOOD", 10_000, 1)), result.categories)
+        assertEquals(listOf("내 결제"), result.evidence.map { it.merchant })
+        assertFalse(result.evidenceLimited)
+
+        privacyConsentService.update(partnerId, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
+        assertEquals(210_000L, toolsFor(currentUser).query(query).totalAmount)
+        privacyConsentService.update(partnerId, privacyPolicyAgreed = true, aiOverseasTransferAgreed = false)
+        val afterWithdrawal = toolsFor(currentUser).query(query.copy(payer = SpendingAnalysisPayer.PARTNER))
+        assertEquals(0L, afterWithdrawal.transactionCount)
+        assertTrue(afterWithdrawal.evidence.isEmpty())
+    }
+
+    @Test
+    fun `excludes a payer whose latest consent is for a different policy version`(
+        @Autowired consents: PrivacyConsentRepository,
+    ) {
+        val currentUser = provisionAllowed()
+        val partnerId = createMember(currentUser.householdId, "배우자")
+        saveTransaction(currentUser.householdId, partnerId, "배우자 결제", 20_000)
+        privacyConsentService.update(partnerId, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
+        consents.record(partnerId, PrivacyConsentType.AI_OVERSEAS_TRANSFER, "previous-version", true)
+
+        assertFalse(analysisRepository.hasTransactions(currentUser.householdId))
+        val result = toolsFor(currentUser).query(SpendingAnalysisQuery("2026-08-01", "2026-08-31", "ALL", SpendingAnalysisPayer.ALL))
+        assertEquals(0L, result.totalAmount)
+        assertTrue(result.evidence.isEmpty())
+    }
+
+    @Test
+    fun `rejects a requester without AI consent before consuming usage`() {
         val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        saveTransaction(currentUser.householdId, currentUser.id, "마트", 10_000)
+        mockMvc.post("/statistics/spending-answers") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"question":"어디에 썼어?"}"""
+        }.andExpect {
+            status { isForbidden() }
+            jsonPath("$.code") { value("AI_OVERSEAS_TRANSFER_CONSENT_REQUIRED") }
+        }
+        privacyConsentService.update(currentUser.id, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
+        askSuccessfully()
+    }
+
+    @Test
+    fun `does not consume a question when only a nonconsenting partner has transactions`() {
+        val currentUser = provisionAllowed()
+        val partnerId = createMember(currentUser.householdId, "배우자")
+        saveTransaction(currentUser.householdId, partnerId, "배우자 결제", 200_000)
+        mockMvc.post("/statistics/spending-answers") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"question":"어디에 썼어?"}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("NO_DATA") }
+            jsonPath("$.remainingRequestsToday") { value(2) }
+            jsonPath("$.evidenceTransactions", hasSize<Any>(0))
+        }
+    }
+
+    @Test
+    fun `answers from current household records and returns validated evidence`() {
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "동네 마트", 32_000)
         saveTransaction(currentUser.householdId, currentUser.id, "빵집", 8_000)
         val otherHouseholdId = createHousehold("다른 집")
         val otherUserId = createMember(otherHouseholdId, "다른 사용자")
+        privacyConsentService.update(otherUserId, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
         saveTransaction(otherHouseholdId, otherUserId, "다른 집 가맹점", 999_000)
 
         mockMvc
@@ -300,7 +385,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `returns no data without consuming the daily limit`() {
-        googleAccountService.provision(TestOidcUsers.allowed())
+        provisionAllowed()
 
         mockMvc
             .post("/statistics/spending-answers") {
@@ -318,7 +403,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `removes sensitive stored merchants and reports a limited dataset`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "카드번호 4111-1111-1111-1111", 10_000)
         saveTransaction(currentUser.householdId, currentUser.id, "안전한 가맹점", 8_000)
 
@@ -338,7 +423,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `rejects unsafe questions before consuming usage`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "동네 마트", 32_000)
 
         mockMvc
@@ -358,7 +443,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `enforces the household daily request limit`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "동네 마트", 32_000)
 
         askSuccessfully()
@@ -377,7 +462,7 @@ class SpendingAnalysisControllerTests(
 
     @Test
     fun `validates evidence references and requires authentication`() {
-        val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
+        val currentUser = provisionAllowed()
         saveTransaction(currentUser.householdId, currentUser.id, "동네 마트", 32_000)
 
         mockMvc
@@ -464,6 +549,11 @@ class SpendingAnalysisControllerTests(
     }
 
     private fun allowedOidcLogin() = oidcLogin().oidcUser(TestOidcUsers.allowed())
+
+    private fun provisionAllowed(): CurrentUser =
+        googleAccountService.provision(TestOidcUsers.allowed()).also { user ->
+            privacyConsentService.update(user.id, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
+        }
 
     private companion object {
         val now: OffsetDateTime = OffsetDateTime.parse("2026-08-12T12:00:00+09:00")

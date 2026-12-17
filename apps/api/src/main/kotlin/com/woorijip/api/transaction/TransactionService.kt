@@ -28,6 +28,7 @@ data class TransactionDraft(
     val paymentMethod: PaymentMethod,
     val cardIssuer: CardIssuer?,
     val storedValueAccountId: Long? = null,
+    val installmentMonths: Int? = null,
     val occurredAt: OffsetDateTime,
 )
 
@@ -67,6 +68,7 @@ class TransactionService(
         requireHouseholdMember(currentUser.householdId, draft.payerId)
         requirePaymentDetails(draft.paymentMethod, draft.cardIssuer)
         requireStoredValuePayment(draft.paymentMethod, draft.storedValueAccountId)
+        requireInstallmentDetails(draft)
         val now = OffsetDateTime.now()
         val classificationSource = resolveClassificationSource(
             currentUser,
@@ -88,6 +90,7 @@ class TransactionService(
                 paymentMethod = draft.paymentMethod,
                 cardIssuer = draft.cardIssuer,
                 storedValueAccountId = draft.storedValueAccountId,
+                installmentMonths = draft.installmentMonths,
                 occurredAt = draft.occurredAt,
                 createdAt = now,
                 updatedAt = now,
@@ -162,6 +165,7 @@ class TransactionService(
         requireHouseholdMember(currentUser.householdId, draft.payerId)
         requirePaymentDetails(draft.paymentMethod, draft.cardIssuer)
         requireStoredValuePayment(draft.paymentMethod, draft.storedValueAccountId)
+        requireInstallmentDetails(draft)
         val previous = transactionRepository.findByIdAndHouseholdId(transactionId, currentUser.householdId)
             ?: throw ApiException(ErrorCode.TRANSACTION_NOT_FOUND, "거래를 찾을 수 없습니다.")
         val updatedAt = OffsetDateTime.now()
@@ -177,6 +181,7 @@ class TransactionService(
             paymentMethod = draft.paymentMethod.name,
             cardIssuer = draft.cardIssuer?.name,
             storedValueAccountId = draft.storedValueAccountId,
+            installmentMonths = draft.installmentMonths,
             occurredAt = draft.occurredAt,
             updatedAt = updatedAt,
         )
@@ -316,6 +321,13 @@ class TransactionService(
         }
         if (!isValid) {
             throw ApiException(ErrorCode.INVALID_STORED_VALUE_ACCOUNT, "잔액은 카드 또는 QR 결제에만 연결할 수 있습니다.")
+        }
+    }
+
+    private fun requireInstallmentDetails(draft: TransactionDraft) {
+        val months = draft.installmentMonths ?: return
+        if (months < 2 || draft.paymentMethod != PaymentMethod.CARD || draft.storedValueAccountId != null) {
+            throw ApiException(ErrorCode.INVALID_PAYMENT_DETAILS, "할부는 일반 카드 결제에 2개월 이상 입력해 주세요.")
         }
     }
 }

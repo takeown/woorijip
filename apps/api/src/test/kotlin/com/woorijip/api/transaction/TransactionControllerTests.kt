@@ -942,6 +942,100 @@ class TransactionControllerTests(
     }
 
     @Test
+    fun `stores one installment purchase and counts the full amount in the purchase month`() {
+        val payerId = googleAccountService.provision(TestOidcUsers.allowed()).id
+        val purchase = transactionJson(
+            payerId = payerId,
+            merchant = "할부 가맹점",
+            cardIssuer = "HYUNDAI",
+            amount = 689_000,
+            occurredAt = "2026-12-16T12:00:00+09:00",
+            installmentMonths = 3,
+        )
+        mockMvc.post("/transactions") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = purchase
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.amount") { value(689_000) }
+            jsonPath("$.installmentMonths") { value(3) }
+        }
+        val transaction = transactionRepository.findAll().single()
+        val edited = transactionJson(
+            payerId = payerId,
+            merchant = "할부 가맹점",
+            cardIssuer = "HYUNDAI",
+            amount = 689_000,
+            occurredAt = "2026-12-16T12:00:00+09:00",
+            installmentMonths = 4,
+        )
+        mockMvc.put("/transactions/${transaction.id}") {
+            with(allowedOidcLogin())
+            with(csrf())
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"expectedUpdatedAt":"${transaction.updatedAt}",${edited.removePrefix("{")}"""
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.installmentMonths") { value(4) }
+        }
+        mockMvc.get("/transactions") {
+            with(allowedOidcLogin())
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.items", hasSize<Any>(1))
+            jsonPath("$.items[0].installmentMonths") { value(4) }
+        }
+        mockMvc.get("/statistics/spending") {
+            with(allowedOidcLogin())
+            param("period", "day")
+            param("date", "2026-12-16")
+            param("includeDailyTransactions", "true")
+        }.andExpect {
+            status { isOk() }
+            jsonPath("$.dailyTransactions[0].installmentMonths") { value(4) }
+        }
+        for ((date, expectedAmount, expectedCount) in listOf(
+            Triple("2026-12-16", 689_000, 1),
+            Triple("2027-01-16", 0, 0),
+        )) {
+            mockMvc.get("/statistics/spending") {
+                with(allowedOidcLogin())
+                param("period", "month")
+                param("date", date)
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.current.totalAmount") { value(expectedAmount) }
+                jsonPath("$.current.transactionCount") { value(expectedCount) }
+            }
+        }
+    }
+
+    @Test
+    fun `rejects installment months below two or combined with cash or a stored balance`() {
+        val user = googleAccountService.provision(TestOidcUsers.allowed())
+        val accountId = requireNotNull(createStoredValueAccount(user.householdId, user.id).id)
+        val invalidRequests = listOf(
+            transactionJson(user.id, "카드", installmentMonths = 1),
+            transactionJson(user.id, "현금", paymentMethod = "CASH", cardIssuer = null, installmentMonths = 3),
+            transactionJson(user.id, "별도 잔액", storedValueAccountId = accountId, installmentMonths = 3),
+        )
+        for (request in invalidRequests) {
+            mockMvc.post("/transactions") {
+                with(allowedOidcLogin())
+                with(csrf())
+                contentType = MediaType.APPLICATION_JSON
+                content = request
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("INVALID_PAYMENT_DETAILS") }
+            }
+        }
+        assertEquals(0, transactionRepository.count())
+    }
+
+    @Test
     fun `deletes only a current household transaction`() {
         val currentUser = googleAccountService.provision(TestOidcUsers.allowed())
         createTransaction(currentUser.id, "삭제할 거래")
@@ -1051,6 +1145,7 @@ class TransactionControllerTests(
         amount: Long = 8_000,
         storedValueAccountId: Long? = null,
         occurredAt: String = "2026-07-15T12:30:00+09:00",
+        installmentMonths: Int? = null,
     ) =
         """
         {
@@ -1066,6 +1161,7 @@ class TransactionControllerTests(
           "paymentMethod": "$paymentMethod",
           "cardIssuer": ${cardIssuer?.let { "\"$it\"" } ?: "null"},
           "storedValueAccountId": ${storedValueAccountId ?: "null"},
+          "installmentMonths": ${installmentMonths ?: "null"},
           "occurredAt": "$occurredAt"
         }
         """.trimIndent()
