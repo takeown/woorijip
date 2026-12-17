@@ -564,6 +564,7 @@ export function TransactionsPage({ currentUser }: { currentUser: CurrentUser }) 
                           transaction.paymentMethod,
                           transaction.cardIssuer,
                         )}{" "}
+                        {transaction.installmentMonths ? `· ${transaction.installmentMonths}개월 할부 ` : ""}
                         · {dateFormatter.format(new Date(transaction.occurredAt))}
                       </p>
                       {transaction.tags.length > 0 ? (

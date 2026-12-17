@@ -49,6 +49,7 @@ data class CreateTransactionRequest(
     val cardIssuer: CardIssuer?,
     @field:Positive
     val storedValueAccountId: Long? = null,
+    val installmentMonths: Int? = null,
     @field:NotNull
     val occurredAt: OffsetDateTime?,
 )
@@ -67,6 +68,7 @@ data class TransactionResponse(
     val paymentMethod: PaymentMethod,
     val cardIssuer: CardIssuer?,
     val storedValueAccountId: Long?,
+    val installmentMonths: Int?,
     val occurredAt: OffsetDateTime,
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
@@ -100,6 +102,7 @@ data class UpdateTransactionRequest(
     val cardIssuer: CardIssuer?,
     @field:Positive
     val storedValueAccountId: Long? = null,
+    val installmentMonths: Int? = null,
     @field:NotNull
     val occurredAt: OffsetDateTime?,
 )
@@ -133,6 +136,7 @@ class TransactionController(
                     paymentMethod = requireNotNull(request.paymentMethod),
                     cardIssuer = request.cardIssuer,
                     storedValueAccountId = request.storedValueAccountId,
+                    installmentMonths = request.installmentMonths,
                     occurredAt = requireNotNull(request.occurredAt),
                 ),
                 classificationRuleId = request.classificationRuleId,
@@ -206,6 +210,7 @@ class TransactionController(
                     paymentMethod = requireNotNull(request.paymentMethod),
                     cardIssuer = request.cardIssuer,
                     storedValueAccountId = request.storedValueAccountId,
+                    installmentMonths = request.installmentMonths,
                     occurredAt = requireNotNull(request.occurredAt),
                 ),
             ).toResponse()
@@ -264,6 +269,7 @@ private fun Transaction.toResponse(): TransactionResponse =
         paymentMethod = paymentMethod,
         cardIssuer = cardIssuer,
         storedValueAccountId = storedValueAccountId,
+        installmentMonths = installmentMonths,
         occurredAt = occurredAt,
         createdAt = createdAt,
         updatedAt = updatedAt,

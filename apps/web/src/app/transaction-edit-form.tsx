@@ -8,6 +8,7 @@ import {
   type StoredPaymentMethod,
 } from "./payment-details";
 import { TransactionClassificationFields } from "./transaction-classification-fields";
+import { TransactionInstallmentField } from "./transaction-installment-field";
 import type {
   TransactionCategory,
   TransactionTag,
@@ -28,6 +29,7 @@ export type EditableTransaction = {
   paymentMethod: StoredPaymentMethod;
   cardIssuer: CardIssuer | null;
   storedValueAccountId: number | null;
+  installmentMonths: number | null;
   occurredAt: string;
   createdAt: string;
   updatedAt: string;
@@ -79,6 +81,7 @@ export function TransactionEditForm({
     setIsSaving(true);
     setError(null);
     const formData = new FormData(event.currentTarget);
+    const installmentMonths = formData.get("installmentMonths");
 
     try {
       const csrf = await csrfToken();
@@ -100,6 +103,7 @@ export function TransactionEditForm({
           paymentMethod,
           cardIssuer: paymentMethod === "CARD" ? formData.get("cardIssuer") : null,
           storedValueAccountId: storedValueAccountId ? Number(storedValueAccountId) : null,
+          installmentMonths: installmentMonths ? Number(installmentMonths) : null,
           occurredAt: new Date(String(formData.get("occurredAt"))).toISOString(),
         }),
       });
@@ -267,6 +271,10 @@ export function TransactionEditForm({
           ))}
         </select>
       </label>
+
+      {paymentMethod === "CARD" && !storedValueAccountId ? (
+        <TransactionInstallmentField months={transaction.installmentMonths} />
+      ) : null}
 
       <label className="block text-sm font-medium text-stone-700">
         결제 시각

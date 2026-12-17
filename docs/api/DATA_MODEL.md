@@ -1,8 +1,8 @@
 # 데이터 모델
 
-마지막 수정: 2026-09-09
+마지막 수정: 2026-12-17
 
-현재 기준: Flyway V18
+현재 기준: Flyway V19
 
 이 문서는 데이터 관계, 소유권과 금액 의미를 빠르게 이해하기 위한 안내서다. 실제
 PostgreSQL 스키마의 유일한 기준은 `apps/api/src/main/resources/db/migration`의 Flyway
@@ -91,6 +91,7 @@ erDiagram
         bigint payer_id FK
         bigint stored_value_account_id FK
         bigint amount
+        int installment_months
         string category
         string payment_method
     }
@@ -203,7 +204,7 @@ fingerprint와 실제 저장 건수만 보존한다.
 
 | 값 | 의미 | 소비 집계 |
 | --- | --- | --- |
-| `transactions.amount` | 가맹점에서 소비한 액면 금액 | 포함 |
+| `transactions.amount` | 가맹점에서 소비한 액면 금액. 할부는 구매 총액 | 구매일에 한 번 포함 |
 | `stored_value_movements.balance_delta` | 잔액 증가 또는 감소 | 직접 포함하지 않음 |
 | `stored_value_movements.paid_amount` | 충전 시 계좌에서 실제 출금된 금액 | 충전 원가이며 소비가 아님 |
 | `card_statement_candidates.approved_amount` | 카드 승인 또는 취소 금액 | 사용자 반영 전에는 거래가 아님 |
@@ -233,6 +234,8 @@ fingerprint와 실제 저장 건수만 보존한다.
 - `CASH`, `QR`, `UNKNOWN`은 카드사가 없어야 한다.
 - `QR`은 애플리케이션 규칙상 잔액 계정이 필수다.
 - 잔액 계정을 사용한다면 결제 경로는 `CARD` 또는 `QR`이다.
+- `installment_months`는 잔액 계정이 연결되지 않은 `CARD` 거래에서만 2 이상을 기록한다.
+  `NULL`은 할부 정보 미기록을 뜻한다.
 - 카테고리는 표준 코드 하나, 태그는 허용 코드 여러 개를 기록한다.
 - `classification_source`, `classification_confidence`, `classification_confirmed_at`은
   분류가 어디서 왔고 사용자가 어느 수준으로 확인했는지 나타낸다.
@@ -247,6 +250,8 @@ fingerprint와 실제 저장 건수만 보존한다.
 - import는 `(household_id, payer_id, card_issuer, fingerprint)` 조합으로 중복을 막는다.
 - 원본 파일은 저장하지 않고 정규화된 후보와 논리 fingerprint만 저장한다.
 - 후보는 `(import_id, source_row)` 조합으로 고유하다.
+- 할부 개월이 확인된 첫 회차를 누락 구매로 반영할 때 승인 총액과 할부 개월을 거래에 기록한다.
+  후속 회차나 할부 정보가 불분명한 행은 새 거래로 반영하거나 기존 거래를 보정할 수 없다.
 - 반영된 거래가 삭제되면 `applied_transaction_id`는 `NULL`로 돌아가 재검토할 수 있다.
 - 현대카드 온누리 청구할인 행은 별도 후보가 아니라 직전 구매 후보의 자동 연동 키 힌트다.
 - 명세서에서 새 온누리 거래를 만들면 업로드한 사용자의 활성 온누리 자동 연동 계정에
@@ -318,6 +323,8 @@ fingerprint와 실제 저장 건수만 보존한다.
 | V15 | 직접 입력 잔액 종류명 추가 및 기존 `OTHER` 계정 이전 |
 | V16 | household·날짜별 가계 분석 호출량 테이블 |
 | V17 | 캡처 묶음 멱등 기록과 household·날짜별 캡처 분석 호출량 |
+| V18 | 개인정보 처리와 국외 이전 동의 이력 |
+| V19 | 카드 거래의 할부 개월과 결제 조건 제약 |
 
 이미 적용되거나 커밋된 migration은 수정하지 않는다. 구조를 바꿀 때는 새 번호의
 migration을 추가하고 이 문서에는 변경된 최종 관계와 의미를 반영한다.

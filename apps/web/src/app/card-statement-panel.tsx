@@ -14,7 +14,8 @@ type StatementMatchStatus =
   | "MATCHED"
   | "MISSING"
   | "DUPLICATE_SUSPECTED"
-  | "MISMATCH";
+  | "MISMATCH"
+  | "REVIEW_REQUIRED";
 type CandidateFilter = "REVIEW" | "ALL";
 
 type StatementCandidate = {
@@ -378,7 +379,7 @@ export function CardStatementPanel() {
             </div>
           </div>
 
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <StatusSummary label="일치" count={counts.MATCHED} tone="emerald" />
             <StatusSummary label="누락" count={counts.MISSING} tone="red" />
             <StatusSummary
@@ -387,6 +388,7 @@ export function CardStatementPanel() {
               tone="amber"
             />
             <StatusSummary label="불일치" count={counts.MISMATCH} tone="amber" />
+            <StatusSummary label="할부 확인 필요" count={counts.REVIEW_REQUIRED} tone="amber" />
           </div>
 
           <form className="mt-7" onSubmit={handleApply}>
@@ -506,6 +508,9 @@ function CandidateCard({
                 <p className="mt-2 text-xs font-medium text-emerald-700">
                   온누리상품권 잔액 사용 · 반영 시 잔액에서 차감
                 </p>
+              ) : null}
+              {candidate.matchStatus === "REVIEW_REQUIRED" ? (
+                <p className="mt-2 text-xs text-stone-600">거래 목록에서 원래 구매가 기록되어 있는지 확인해 주세요.</p>
               ) : null}
             </div>
             <div className="text-right">
@@ -668,12 +673,14 @@ function StatusBadge({ status }: { status: StatementMatchStatus }) {
     MISSING: "누락",
     DUPLICATE_SUSPECTED: "중복 의심",
     MISMATCH: "불일치",
+    REVIEW_REQUIRED: "할부 확인 필요",
   };
   const classes: Record<StatementMatchStatus, string> = {
     MATCHED: "bg-emerald-50 text-emerald-700",
     MISSING: "bg-red-50 text-red-700",
     DUPLICATE_SUSPECTED: "bg-amber-50 text-amber-700",
     MISMATCH: "bg-amber-50 text-amber-700",
+    REVIEW_REQUIRED: "bg-amber-50 text-amber-700",
   };
   return (
     <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${classes[status]}`}>
@@ -688,6 +695,7 @@ function statusCounts(candidates: StatementCandidate[]): Record<StatementMatchSt
     MISSING: 0,
     DUPLICATE_SUSPECTED: 0,
     MISMATCH: 0,
+    REVIEW_REQUIRED: 0,
   };
   candidates.forEach((candidate) => {
     counts[candidate.matchStatus] += 1;

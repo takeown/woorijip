@@ -209,6 +209,8 @@ Base64 URL 형식의 불투명한 문자열로 표현하지만, 무결성을 보
 카드 결제인데 카드사가 비어 있지는 않은지 확인한다. 별도 잔액을 사용하는 거래는
 `StoredValueAccountService`와 함께 계정을 잠그고 잔액 부족 여부를 확인한 뒤 사용 변동을
 저장한다. 카드와 QR은 결제 경로이며 온누리상품권과 임산부 바우처는 잔액 계정이다.
+할부 개월은 잔액 계정을 사용하지 않는 카드 거래에 입력할 수 있다. 거래 응답과 일별
+통계 상세 응답에 할부 개월을 제공해 각 화면의 거래 수정에서 기존 값을 유지할 수 있다.
 
 `@Transactional`이 붙은 함수는 **중간에 실패하면 그때까지 한 일이 전부 취소된다.**
 거래를 저장하고 태그를 저장하는 두 단계 중 뒤가 실패하면 앞도 없던 일이 된다.
@@ -247,6 +249,9 @@ ID의 태그만 추가로 조회한다. 새 거래가 앞에 추가돼도 offset
 `KbCardStatementParser`는 XLSX를, `HyundaiCardStatementParser`는 HTML 기반 XLS를 읽어 같은
 `StatementCandidate`로 변환한다. 현대카드 온누리 청구할인 행은 거래 후보로 만들지 않고
 바로 앞 구매 후보에 `ONNURI_GIFT_CERTIFICATE` 잔액 힌트를 기록한다.
+`CardStatementMatcher`는 누락 또는 불일치인 후속 할부 회차와 할부 정보가 불분명한 행을
+`REVIEW_REQUIRED`로 표시한다. `CardStatementApplyService`가 반영 시점에 다시 대조해
+이 상태의 행으로 소비 거래를 추가하거나 수정하려는 요청을 거부한다.
 
 ### 별도 잔액 — 상품권과 바우처
 

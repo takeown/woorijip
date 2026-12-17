@@ -22,6 +22,13 @@ const preview = {
     },
     candidate(12, "중복 후보점", "DUPLICATE_SUSPECTED", 20_000, [102, 103]),
     candidate(13, "불일치 후보점", "MISMATCH", 102_000, [104]),
+    {
+      ...candidate(14, "후속 할부 구매", "REVIEW_REQUIRED", 689_000),
+      type: "INSTALLMENT",
+      installmentMonths: 3,
+      installmentSequence: 2,
+      billedAmount: 229_667,
+    },
   ],
 };
 
@@ -61,6 +68,8 @@ describe("CardStatementPanel", () => {
     expect(screen.getByText("온누리상품권 잔액 사용 · 반영 시 잔액에서 차감")).toBeDefined();
     expect(screen.getByText("중복 후보점")).toBeDefined();
     expect(screen.getAllByText("불일치 후보점")).toHaveLength(2);
+    expect(screen.getByText("후속 할부 구매")).toBeDefined();
+    expect(screen.queryByRole("checkbox", { name: /후속 할부 구매/ })).toBeNull();
     expect(screen.queryByText("기존 일치점")).toBeNull();
 
     const previewRequest = fetchMock.mock.calls[1];
@@ -182,7 +191,7 @@ describe("CardStatementPanel", () => {
 function candidate(
   sourceRow: number,
   merchant: string,
-  matchStatus: "MATCHED" | "MISSING" | "DUPLICATE_SUSPECTED" | "MISMATCH",
+  matchStatus: "MATCHED" | "MISSING" | "DUPLICATE_SUSPECTED" | "MISMATCH" | "REVIEW_REQUIRED",
   approvedAmount: number,
   transactionIds: number[] = [],
 ) {

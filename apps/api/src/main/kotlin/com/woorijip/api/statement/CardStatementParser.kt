@@ -32,7 +32,11 @@ data class StatementCandidate(
     val remainingInstallments: Int?,
     val remainingPrincipal: Long?,
     val storedValueAccountType: StoredValueAutomationKey? = null,
-)
+) {
+    val requiresInstallmentReview: Boolean
+        get() = type == StatementEntryType.INSTALLMENT &&
+            (installmentSequence != 1 || (installmentMonths ?: 0) < 2 || storedValueAccountType != null)
+}
 
 data class StatementAdjustment(
     val sourceRow: Int,

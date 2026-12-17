@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe("TransactionForm", () => {
-  test("applies a merchant rule recommendation to a new transaction", async () => {
+  test("saves an installment with the recommended merchant classification", async () => {
     const user = userEvent.setup();
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -48,6 +48,7 @@ describe("TransactionForm", () => {
       (screen.getByLabelText("정기결제") as HTMLInputElement).checked,
     ).toBe(true);
 
+    await user.type(screen.getByRole("spinbutton", { name: /할부 개월/ }), "3");
     await user.click(screen.getByRole("button", { name: "거래 저장" }));
 
     expect(fetchMock.mock.calls[0][0]).toBe(
@@ -60,6 +61,7 @@ describe("TransactionForm", () => {
       tags: ["RECURRING_PAYMENT"],
       classificationRuleId: 7,
       saveMerchantRule: false,
+      installmentMonths: 3,
     });
   });
 

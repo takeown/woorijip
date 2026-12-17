@@ -33,6 +33,7 @@ data class CardStatementPreviewResponse(
     val missingCount: Int,
     val duplicateSuspectedCount: Int,
     val mismatchCount: Int,
+    val reviewRequiredCount: Int,
     val candidates: List<StatementCandidateResponse>,
 )
 
@@ -159,6 +160,7 @@ private fun CardStatementPreview.toResponse(): CardStatementPreviewResponse =
             it.status == StatementMatchStatus.DUPLICATE_SUSPECTED
         },
         mismatchCount = matches.count { it.status == StatementMatchStatus.MISMATCH },
+        reviewRequiredCount = matches.count { it.status == StatementMatchStatus.REVIEW_REQUIRED },
         candidates = matches.map { match -> match.toResponse(transactionsById) },
     )
 
