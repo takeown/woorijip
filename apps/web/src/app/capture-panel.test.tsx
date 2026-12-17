@@ -34,6 +34,7 @@ async function analyze() {
 
 test("uploads through our server and saves reviewed edits only after duplicate check", async () => {
   const fetchMock = setup();
+  expect(screen.getByText(/감지한 승인번호.*가린 뒤 OpenAI로 이미지를 보내요/)).toBeDefined();
   const user = await analyze();
   expect(screen.queryByRole("button", { name: /확인하고 저장/ })).toBeNull();
   await user.clear(screen.getByLabelText("가맹점"));
@@ -44,6 +45,22 @@ test("uploads through our server and saves reviewed edits only after duplicate c
   const saveCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/apply"));
   expect(JSON.parse(String(saveCall?.[1]?.body)).candidates[0].merchant).toBe("수정한 가맹점");
   expect(fetchMock.mock.calls.every(([url]) => !String(url).includes("api.openai.com"))).toBe(true);
+});
+
+test("keeps Woori Card selected through analysis, duplicate check and save", async () => {
+  const fetchMock = setup();
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "카드사" }), "우리카드");
+  const user = await analyze();
+  await user.click(screen.getByRole("button", { name: "중복·분류 확인" }));
+  await user.click(await screen.findByRole("button", { name: "1건 확인하고 저장" }));
+  await screen.findByText("1건을 저장했습니다.");
+
+  const analysis = fetchMock.mock.calls.find(([url]) => String(url).includes("/analyze?"));
+  expect(new URL(String(analysis?.[0])).searchParams.get("cardIssuer")).toBe("WOORI");
+  for (const path of ["/check", "/apply"]) {
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith(path));
+    expect(JSON.parse(String(call?.[1]?.body)).cardIssuer).toBe("WOORI");
+  }
 });
 
 test("requires explicit duplicate confirmation and rechecks after edits", async () => {

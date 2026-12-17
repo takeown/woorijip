@@ -140,10 +140,10 @@ export function CapturePanel({ currentUserId }: { currentUserId: number }) {
   return <section className="mx-auto w-full max-w-3xl min-w-0 pb-10">
     <Link className="inline-flex min-h-11 items-center text-sm text-accent-strong focus-visible:outline-2 focus-visible:outline-focus" href="/">거래 입력으로 돌아가기</Link>
     <h1 className="mt-4 text-3xl font-semibold">카드 내역 캡처</h1>
-    <p className="mt-3 text-sm leading-7">같은 카드사의 캡처를 한 번에 5장까지 선택하세요. 민감정보 안전 검사를 통과한 원본 캡처를 OpenAI로 분석하고, 확인한 거래만 저장합니다.</p>
-    <p className="mt-2 text-sm leading-7">현재는 신한·국민·현대카드의 마스킹된 원화 일시불 내역을 지원해요. 이름이나 전체 카드·계좌번호가 보이는 화면은 선택하지 마세요. 사진은 보관하지 않으며, 우리집 기준 하루 20장까지 분석할 수 있어요.</p>
+    <p className="mt-3 text-sm leading-7">신한·국민·현대·우리카드의 원화 일시불 내역을 지원해요. 같은 카드사 캡처를 한 번에 5장까지, 가구당 하루 20장까지 분석할 수 있어요.</p>
+    <p className="mt-2 text-sm leading-7">이름·휴대전화번호·전체 카드번호·계좌번호는 미리 가려 주세요. 서버가 감지한 승인번호와 가맹점 번호 등을 가린 뒤 OpenAI로 이미지를 보내요. 사진은 보관하지 않고 확인한 거래만 저장해요.</p>
     <fieldset disabled={busy || retryPending || rows.length > 0} className="mt-6 grid min-w-0 gap-4 sm:grid-cols-3">
-      <label className="min-w-0 text-sm">카드사<select className={inputClass} value={issuer} onChange={(event) => setIssuer(event.target.value as CardIssuer)}>{cardIssuers.filter((item) => ["SHINHAN", "KB_KOOKMIN", "HYUNDAI"].includes(item.value)).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+      <label className="min-w-0 text-sm">카드사<select className={inputClass} value={issuer} onChange={(event) => setIssuer(event.target.value as CardIssuer)}>{cardIssuers.filter((item) => ["SHINHAN", "KB_KOOKMIN", "HYUNDAI", "WOORI"].includes(item.value)).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
       <label className="min-w-0 text-sm">기준 연도<input className={inputClass} type="number" min={2000} max={2100} value={year} onChange={(event) => setYear(event.target.value)} /></label>
       <label className="min-w-0 text-sm">결제자<select className={inputClass} value={payer} onChange={(event) => { setPayer(Number(event.target.value)); setChecks(null); }}>{members.map((member) => <option key={member.userId} value={member.userId}>{member.displayName}</option>)}</select></label>
     </fieldset>

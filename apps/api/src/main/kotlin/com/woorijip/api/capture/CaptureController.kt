@@ -45,7 +45,9 @@ class CaptureController(
         @RequestParam year: Int,
     ): GeneratedCapture {
         if (year !in 2000..2100) invalidCapture("기준 연도를 확인해 주세요.")
-        if (cardIssuer !in setOf(CardIssuer.SHINHAN, CardIssuer.KB_KOOKMIN, CardIssuer.HYUNDAI)) invalidCapture("신한·국민·현대카드 캡처를 지원합니다.")
+        if (cardIssuer !in setOf(CardIssuer.SHINHAN, CardIssuer.KB_KOOKMIN, CardIssuer.HYUNDAI, CardIssuer.WOORI)) {
+            invalidCapture("신한·국민·현대·우리카드 캡처를 지원합니다.")
+        }
         if (file.size > 4 * 1024 * 1024) invalidCapture("캡처는 장당 4MB 이하여야 합니다.")
         return service.analyze(currentUser, file.bytes, cardIssuer, year)
     }

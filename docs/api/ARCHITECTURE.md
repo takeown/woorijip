@@ -149,15 +149,15 @@ Spring Boot 4.2와 Spring AI 2.1을 사용한다. 자동 설정 starter 대신 �
 | 순서 | 파일 | 하는 일 |
 | --- | --- | --- |
 | 1 | capture/CaptureController.kt | 인증, 카드사·연도와 multipart 파일 한도를 검증한다 |
-| 2 | capture/CaptureImageSafetyGate.kt | 실제 이미지 형식과 크기를 확인하고 로컬 Tesseract OCR로 외부 전송 금지정보를 검사한다 |
-| 3 | capture/CaptureService.kt | household별 일일 사용량과 동시 처리를 제한한 뒤 안전검사를 통과한 원본을 generator에 전달한다 |
+| 2 | `capture/CaptureService.kt` | 국외 이전 동의와 동시 처리 제한을 확인하고 안전검사를 요청한다 |
+| 3 | `capture/CaptureImageSafetyGate.kt` | 형식과 크기를 검사하고 OCR 좌표로 승인번호 등을 가린 PNG를 돌려준다 |
 | 4 | capture/OpenAiCaptureGenerator.kt | store false, HMAC safety identifier와 strict JSON Schema로 Responses API를 호출한다 |
 | 5 | capture/CaptureBatchService.kt | 후보의 결제자 소유권·중복·분류 추천을 확인하고 기존 TransactionService로 한 묶음 저장한다 |
 | 6 | V17__create_capture_batches.sql | 묶음 저장의 UUID·내용 fingerprint·저장 건수와 캡처 일일 사용량을 보존한다 |
 
-OCR은 거래를 추출하지 않고 민감정보 차단에만 사용한다. 전체 카드번호·계좌번호·개인정보가
-감지되거나 OCR이 실패하면 외부 요청을 보내지 않는다. 통과한 원본 이미지와 OCR 결과는
-저장하거나 로그에 남기지 않는다. 사용자가 선택한 후보만 저장하며 저장 직전에 기존 거래와
+로컬 OCR은 민감정보 차단과 마스킹에 사용한다. `CaptureService`는 안전검사 성공 후에만
+가구별 일일 사용량을 차감하고, 새로 인코딩한 PNG만 generator에 전달한다. 금지 정보가
+감지되거나 OCR이 실패하면 외부 요청을 보내지 않는다. 사용자가 선택한 후보만 저장하며 저장 직전에 기존 거래와
 같은 묶음 내부의 중복을 다시 확인한다.
 
 AI 요청에서 `AiSensitiveInputGuard`는 금지 데이터를 외부 전송 직전에 검사하고,

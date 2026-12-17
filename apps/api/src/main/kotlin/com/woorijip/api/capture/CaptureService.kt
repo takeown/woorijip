@@ -27,7 +27,7 @@ class CaptureService(
         privacyConsentService.requireAiOverseasTransfer(user.id)
         if (!slot.tryAcquire()) throw ApiException(ErrorCode.AI_USAGE_LIMIT_EXCEEDED, "다른 캡처를 처리하고 있습니다. 잠시 후 다시 시도해 주세요.")
         try {
-            safetyGate.validate(image)
+            val safeImage = safetyGate.prepareForAnalysis(image)
             val consumed = jdbc.query("""
                 INSERT INTO ai_daily_usage (household_id, usage_date, spending_analysis_requests, capture_requests)
                 VALUES (:householdId, :date, 0, 1)
@@ -37,7 +37,7 @@ class CaptureService(
                 RETURNING capture_requests
             """.trimIndent(), mapOf("householdId" to user.householdId, "date" to LocalDate.now(SEOUL))) { row, _ -> row.getInt(1) }.singleOrNull()
             if (consumed == null) throw ApiException(ErrorCode.AI_USAGE_LIMIT_EXCEEDED, "오늘은 캡처 20장을 모두 분석했습니다. 내일 다시 시도해 주세요.")
-            val generated = try { generator.generate(image, user.id, issuer, year) }
+            val generated = try { generator.generate(safeImage, user.id, issuer, year) }
             catch (_: Exception) { throw ApiException(ErrorCode.AI_DRAFT_UNAVAILABLE, "캡처 분석에 실패했습니다. 잠시 후 다시 시도해 주세요.") }
             if (generated.entries.size > 30) throw ApiException(ErrorCode.AI_DRAFT_UNAVAILABLE, "한 장의 거래가 너무 많습니다. 나누어 캡처해 주세요.")
             return GeneratedCapture(generated.entries.map { entry ->

@@ -5,6 +5,7 @@ import com.woorijip.api.auth.GoogleAccountService
 import com.woorijip.api.auth.TestOidcUsers
 import com.woorijip.api.auth.CurrentUser
 import com.woorijip.api.privacy.PrivacyConsentService
+import com.woorijip.api.transaction.CardIssuer
 import com.woorijip.api.transaction.TransactionCategory
 import org.hamcrest.Matchers.containsString
 import org.springframework.beans.factory.annotation.Autowired
@@ -52,6 +53,32 @@ class CaptureControllerTests(
     }
 
     @Test
+    fun `analyzes Woori captures and checks duplicates against the same issuer only`() {
+        val user = provisionAllowed()
+        analyze(CardIssuer.WOORI).andExpect(status().isOk)
+        assertEquals(CardIssuer.WOORI, generator.lastIssuer)
+
+        post("apply", request(user.id, CardIssuer.WOORI)).andExpect {
+            status { isOk() }
+            jsonPath("$.savedCount") { value(1) }
+        }
+        post("check", request(user.id, CardIssuer.WOORI)).andExpect {
+            jsonPath("$[0].duplicate") { value(true) }
+        }
+        post("check", request(user.id, CardIssuer.SHINHAN)).andExpect {
+            jsonPath("$[0].duplicate") { value(false) }
+        }
+    }
+
+    @Test
+    fun `rejects unsupported capture issuers before calling AI`() {
+        provisionAllowed()
+        val callsBeforeTest = generator.calls
+        analyze(CardIssuer.HANA).andExpect(status().isBadRequest)
+        assertEquals(callsBeforeTest, generator.calls)
+    }
+
+    @Test
     fun `requires authentication csrf household ownership and valid nested candidates`() {
         val user = provisionAllowed()
         mvc.post("/transaction-captures/apply") { contentType = MediaType.APPLICATION_JSON; content = request(user.id); with(csrf()) }.andExpect { status { isUnauthorized() } }
@@ -93,6 +120,7 @@ class CaptureControllerTests(
         assertEquals(callsBeforeTest + 1, generator.calls)
         val image = javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(requireNotNull(generator.lastImage)))
         assertEquals(java.awt.Color.BLACK.rgb, image.getRGB(10, 10))
+        assertEquals(java.awt.Color.WHITE.rgb, image.getRGB(350, 250))
     }
 
     @Test
@@ -108,6 +136,15 @@ class CaptureControllerTests(
             }
     }
 
+    private fun analyze(issuer: CardIssuer) = mvc.perform(
+        multipart("/transaction-captures/analyze")
+            .file(MockMultipartFile("file", "capture.png", "image/png", CaptureImageSafetyGateTests.imageBytes()))
+            .param("cardIssuer", issuer.name)
+            .param("year", "2026")
+            .with(csrf())
+            .with(oidcLogin().oidcUser(TestOidcUsers.allowed())),
+    )
+
     private fun post(action: String, body: String) = mvc.post("/transaction-captures/$action") {
         contentType = MediaType.APPLICATION_JSON; content = body; with(csrf()); with(oidcLogin().oidcUser(TestOidcUsers.allowed()))
     }
@@ -117,8 +154,8 @@ class CaptureControllerTests(
             privacyConsentService.update(user.id, privacyPolicyAgreed = true, aiOverseasTransferAgreed = true)
         }
 
-    private fun request(payer: Long): String = mapper.writeValueAsString(mapOf(
-        "requestId" to UUID.randomUUID(), "payerId" to payer, "cardIssuer" to "SHINHAN",
+    private fun request(payer: Long, issuer: CardIssuer = CardIssuer.SHINHAN): String = mapper.writeValueAsString(mapOf(
+        "requestId" to UUID.randomUUID(), "payerId" to payer, "cardIssuer" to issuer.name,
         "candidates" to listOf(mapOf("merchant" to "테스트마트", "amount" to 12000, "occurredAt" to "2026-09-08T08:56:00+09:00", "category" to "LIVING")),
     ))
 }
@@ -126,15 +163,17 @@ class CaptureControllerTests(
 class StubCaptureGenerator : CaptureGenerator {
     var calls = 0
     var lastImage: ByteArray? = null
+    var lastIssuer: CardIssuer? = null
 
     override fun generate(
         image: ByteArray,
         userId: Long,
-        cardIssuer: com.woorijip.api.transaction.CardIssuer,
+        cardIssuer: CardIssuer,
         year: Int,
     ): GeneratedCapture {
         calls++
         lastImage = image
+        lastIssuer = cardIssuer
         return GeneratedCapture(
             listOf(
                 GeneratedCaptureEntry(
@@ -161,6 +200,8 @@ class CaptureTestConfiguration {
         listOf(
             CaptureImageSafetyGateTests.word("테스트마트", 20, 200),
             CaptureImageSafetyGateTests.word("12,000원", 350, 200),
+            CaptureImageSafetyGateTests.word("승인번호", 20, 240),
+            CaptureImageSafetyGateTests.word("12345678", 350, 240),
         )
     }
 }
