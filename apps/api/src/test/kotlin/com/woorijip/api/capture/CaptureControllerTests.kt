@@ -64,6 +64,23 @@ class CaptureControllerTests(
     }
 
     @Test
+    fun `rejects capture analysis after consent withdrawal without invoking AI`() {
+        val user = provisionAllowed()
+        privacyConsentService.update(user.id, privacyPolicyAgreed = true, aiOverseasTransferAgreed = false)
+        val callsBeforeTest = generator.calls
+        val image = MockMultipartFile("file", "capture.png", "image/png", CaptureImageSafetyGateTests.imageBytes())
+        mvc.perform(
+            multipart("/transaction-captures/analyze")
+                .file(image)
+                .param("cardIssuer", "SHINHAN")
+                .param("year", "2026")
+                .with(csrf())
+                .with(oidcLogin().oidcUser(TestOidcUsers.allowed())),
+        ).andExpect(status().isForbidden)
+        assertEquals(callsBeforeTest, generator.calls)
+    }
+
+    @Test
     fun `checks safety before analysis and rejects invalid images without invoking AI`() {
         provisionAllowed()
         val callsBeforeTest = generator.calls

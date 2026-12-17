@@ -119,11 +119,11 @@ AI 자연어 거래 입력은 다음 경로를 지난다.
 | 순서 | 파일 | 하는 일 |
 | --- | --- | --- |
 | 1 | `statistics/SpendingAnalysisController.kt` | 최대 200자의 질문 형식을 검증한다 |
-| 2 | `statistics/SpendingAnalysisService.kt` | 질문의 민감정보, 거래 존재 여부와 일일 한도를 확인하고 요청별 도구를 만든다 |
+| 2 | `statistics/SpendingAnalysisService.kt` | 요청자의 국외 이전 동의, 질문의 민감정보, 분석 가능한 거래와 일일 한도를 확인하고 요청별 도구를 만든다 |
 | 3 | `ai/SpendingAnalysisAiConfig.kt` | Spring AI 2.1의 Responses 모델과 최대 4회 도구 실행을 구성한다 |
 | 4 | `ai/OpenAiSpendingAnalysisGenerator.kt` | 질문과 서울 시각을 보내고 Spring AI가 조회 도구 호출·결과 전달을 이어간다 |
 | 5 | `statistics/SpendingAnalysisTools.kt` | 날짜·카테고리를 검증하고 인증된 사용자와 household를 고정해 조회한다 |
-| 6 | `statistics/SpendingAnalysisRepository.kt` | 조건에 맞는 전체 거래를 카테고리별로 합산하고 금액순 근거 거래를 제한 조회한다 |
+| 6 | `statistics/SpendingAnalysisRepository.kt` | 결제자의 최신 국외 이전 동의 조건을 거래 존재 여부, 카테고리별 합계와 금액순 근거 조회에 공통 적용한다 |
 | 7 | `statistics/SpendingAnalysisService.kt` | 모델의 근거 참조를 이번 요청에서 실제 전달한 거래와 대조한다 |
 
 도구는 서울 날짜 기준 시작·종료일 포함 최대 366일, 카테고리와 나·배우자 필터만 받는다.
@@ -137,8 +137,9 @@ AI 자연어 거래 입력은 다음 경로를 지난다.
 근거가 하나라도 있거나 유효한 근거가 없는 성공 답변은 거부한다. 질문과 응답은 저장하지
 않고 `store: false`, HMAC `safety_identifier`를 유지한다. 기본 한도는 household별 하루
 20개 질문, 질문당 최대 4회 조회, 모델 호출당 출력 500토큰이며 외부 호출 재시도는 없다.
-거래가 전혀 없으면 모델 호출·횟수 차감 없이 응답하고, 조건에 맞는 거래가 없는지는 모델이
-도구로 확인하므로 질문 1회를 사용한다. API 요청·응답 형식은 기존과 같다.
+현재 방침에 동의한 결제자의 거래가 전혀 없으면 모델 호출·횟수 차감 없이 `NO_DATA`를 반환한다.
+분석 가능한 거래는 있지만 질문 조건에 맞는 거래가 없으면 모델이 도구로 확인하므로 질문 1회를 사용한다.
+API 요청·응답 형식은 기존과 같다.
 
 Spring Boot 4.2와 Spring AI 2.1을 사용한다. 자동 설정 starter 대신 분석 전용 모델·채팅
 모듈과 명시적 설정을 사용하며 자연어 거래 초안은 기존 RestClient 경로를 유지한다.

@@ -1,5 +1,7 @@
 package com.woorijip.api.statistics
 
+import com.woorijip.api.privacy.PrivacyConsentService
+import com.woorijip.api.privacy.PrivacyConsentType
 import com.woorijip.api.transaction.PaymentMethod
 import com.woorijip.api.transaction.TransactionCategory
 import com.woorijip.api.transaction.TransactionTag
@@ -27,8 +29,8 @@ class SpendingAnalysisRepository(
 ) {
     fun hasTransactions(householdId: Long): Boolean =
         jdbcTemplate.queryForObject(
-            "SELECT EXISTS(SELECT 1 FROM transactions WHERE household_id = :householdId)",
-            mapOf("householdId" to householdId),
+            "SELECT EXISTS(SELECT 1 FROM transactions AS t WHERE $ANALYZABLE_TRANSACTIONS)",
+            analysisParameters(householdId),
             Boolean::class.java,
         ) == true
 
@@ -142,6 +144,11 @@ class SpendingAnalysisRepository(
             .firstOrNull()
             ?: 0
 
+    private fun analysisParameters(householdId: Long) = MapSqlParameterSource()
+        .addValue("householdId", householdId)
+        .addValue("consentType", PrivacyConsentType.AI_OVERSEAS_TRANSFER.name)
+        .addValue("policyVersion", PrivacyConsentService.AI_OVERSEAS_TRANSFER_VERSION)
+
     private fun queryParameters(
         householdId: Long,
         currentUserId: Long,
@@ -149,8 +156,7 @@ class SpendingAnalysisRepository(
         endExclusive: OffsetDateTime,
         category: TransactionCategory?,
         payer: SpendingAnalysisPayer,
-    ): MapSqlParameterSource = MapSqlParameterSource()
-        .addValue("householdId", householdId)
+    ): MapSqlParameterSource = analysisParameters(householdId)
         .addValue("currentUserId", currentUserId)
         .addValue("start", start)
         .addValue("endExclusive", endExclusive)
@@ -158,8 +164,19 @@ class SpendingAnalysisRepository(
         .addValue("payer", payer.name)
 
     private companion object {
-        val QUERY_CONDITIONS: String = """
+        val ANALYZABLE_TRANSACTIONS: String = """
             t.household_id = :householdId
+            AND (
+                SELECT agreed AND policy_version = :policyVersion
+                FROM privacy_consent_events
+                WHERE user_id = t.payer_id AND consent_type = :consentType
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+            )
+        """.trimIndent()
+
+        val QUERY_CONDITIONS: String = """
+            $ANALYZABLE_TRANSACTIONS
             AND t.occurred_at >= :start AND t.occurred_at < :endExclusive
             AND (:category IS NULL OR t.category = :category)
             AND (:payer = 'ALL' OR (:payer = 'ME' AND t.payer_id = :currentUserId)

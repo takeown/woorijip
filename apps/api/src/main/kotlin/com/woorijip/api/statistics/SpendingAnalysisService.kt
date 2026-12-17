@@ -47,18 +47,6 @@ class SpendingAnalysisService(
     ): SpendingAnalysisAnswer {
         privacyConsentService.requireAiOverseasTransfer(currentUser.id)
         sensitiveInputGuard.requireSafe(listOf(question))
-<<<<<<< HEAD
-=======
-        val transactionLimit = properties.analysisTransactionLimit.coerceAtLeast(1)
-        val loaded = repository.recentTransactions(currentUser.householdId, transactionLimit + 1)
-        val safeTransactions = loaded
-            .take(transactionLimit)
-            .filter { transaction ->
-                privacyConsentService.hasAiOverseasTransfer(transaction.payerId) &&
-                    sensitiveInputGuard.isSafeForExternalProcessing(transaction.merchant)
-            }
-        val dataLimited = loaded.size > transactionLimit || safeTransactions.size < loaded.take(transactionLimit).size
->>>>>>> b3fede9 (feat: add privacy consent flow)
         val dailyLimit = properties.analysisDailyRequestLimit.coerceAtLeast(1)
         val now = OffsetDateTime.now(SEOUL)
 

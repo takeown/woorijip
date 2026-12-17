@@ -662,7 +662,7 @@ function SpendingQuestion() {
           우리집 지출에 물어보기
         </h3>
         <p className="mt-2 text-sm text-stone-600">
-          질문에 맞는 기간의 지출을 살펴보고, 확인에 쓴 거래를 함께 보여드려요.
+          OpenAI 국외 이전에 동의한 구성원의 거래만 분석해요. 그래서 통계와 합계가 다를 수 있어요.
         </p>
       </div>
 
@@ -699,7 +699,7 @@ function SpendingQuestion() {
           <p className="text-base leading-7 text-stone-800">{answer.answer}</p>
           {answer.dataLimited ? (
             <p className="mt-2 text-xs text-stone-600">
-              합계는 조회 조건의 전체 거래 기준이며, 근거 거래는 일부만 표시돼요.
+              분석 대상 거래를 모두 합산하고, 근거 거래는 일부만 보여드려요.
             </p>
           ) : null}
           {answer.evidenceTransactions.length > 0 ? (
