@@ -349,6 +349,7 @@ export function TransactionsPage({ currentUser }: { currentUser: CurrentUser }) 
           <div className="mt-7">
             {currentUser.privacyConsent.aiOverseasTransferAgreed ? (
               <AiTransactionDraftForm
+                aiModel={currentUser.aiModel}
                 householdMembers={householdMembers}
                 onCreated={handleTransactionCreated}
                 storedValueAccounts={storedValueAccounts}

@@ -13,6 +13,7 @@ import kotlin.test.Test
 
 @SpringBootTest(
     properties = [
+        "app.openai.model=test-model",
         "app.auth.allowed-google-emails=first@example.com,second@example.com",
     ],
 )
@@ -41,6 +42,9 @@ class AuthControllerTests(
                 )
             }.andExpect {
                 status { isOk() }
+                jsonPath("$.aiModel") { value("test-model") }
+                jsonPath("$.apiKey") { doesNotExist() }
+                jsonPath("$.safetyIdentifierSecret") { doesNotExist() }
                 jsonPath("$.id") { value(currentUser.id) }
                 jsonPath("$.displayName") { value("첫 번째 사용자") }
                 jsonPath("$.householdId") { value(currentUser.householdId) }

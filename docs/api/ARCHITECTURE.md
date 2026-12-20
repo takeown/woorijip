@@ -47,7 +47,7 @@ Spring API ──▶ PostgreSQL
 
 | 순서 | 파일 | 하는 일 |
 | --- | --- | --- |
-| 1 | `auth/AuthController.kt` | 현재 사용자와 현재 방침 버전별 동의 상태를 함께 반환한다 |
+| 1 | `auth/AuthController.kt` | `/auth/me`에서 현재 사용자, 방침 버전별 동의 상태와 서버 설정의 모델명(`aiModel`)을 반환한다 |
 | 2 | `privacy/PrivacyConsentController.kt` | 필수 개인정보 처리 동의와 선택 AI 국외 이전 동의를 분리해 받는다 |
 | 3 | `privacy/PrivacyConsentService.kt` | 현재 버전 동의 여부를 판단하고 AI 기능 실행 전 선택 동의를 검사한다 |
 | 4 | `privacy/PrivacyConsentRepository.kt` | 사용자별 동의·철회 이벤트를 시각순으로 저장하고 최신 상태를 조회한다 |

@@ -19,7 +19,8 @@ function setup({ duplicate = false, failSave = false, review = false } = {}) {
     throw new Error("Unexpected request");
   });
   vi.stubGlobal("fetch", fetchMock);
-  render(<CapturePanel currentUserId={1} />);
+  render(<CapturePanel currentUserId={1} aiModel="gpt-5.6-luna" />);
+  expect(screen.getByText("GPT-5.6 Luna")).toBeTruthy();
   return fetchMock;
 }
 

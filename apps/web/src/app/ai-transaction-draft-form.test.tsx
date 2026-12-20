@@ -80,7 +80,8 @@ describe("AiTransactionDraftForm", () => {
       .mockResolvedValueOnce(new Response(null, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<AiTransactionDraftForm householdMembers={members} onCreated={onCreated} />);
+    render(<AiTransactionDraftForm aiModel="gpt-6-luna" householdMembers={members} onCreated={onCreated} />);
+    expect(screen.getByText("GPT-6 Luna")).toBeTruthy();
 
     await user.type(screen.getByLabelText("자연어로 입력"), "김밥천국에서 8천원 썼어");
     await user.click(screen.getByRole("button", { name: "AI로 거래 초안 만들기" }));

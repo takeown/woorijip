@@ -19,6 +19,7 @@ export type CurrentUser = {
   id: number;
   displayName: string;
   householdId: number;
+  aiModel?: string;
   privacyConsent: PrivacyConsentStatus;
 };
 

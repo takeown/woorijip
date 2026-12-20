@@ -1,5 +1,6 @@
 "use client";
 
+import { AiModelLabel } from "./ai-model-label";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { transactionCategories, type TransactionCategory } from "./transaction-classification";
@@ -31,7 +32,7 @@ async function errorMessage(response: Response): Promise<string> {
   return data.message ?? "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 }
 
-export function CapturePanel({ currentUserId }: { currentUserId: number }) {
+export function CapturePanel({ currentUserId, aiModel }: { currentUserId: number; aiModel?: string }) {
   const [issuer, setIssuer] = useState<CardIssuer>("SHINHAN");
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [payer, setPayer] = useState(currentUserId);
@@ -139,7 +140,10 @@ export function CapturePanel({ currentUserId }: { currentUserId: number }) {
 
   return <section className="mx-auto w-full max-w-3xl min-w-0 pb-10">
     <Link className="inline-flex min-h-11 items-center text-sm text-accent-strong focus-visible:outline-2 focus-visible:outline-focus" href="/">거래 입력으로 돌아가기</Link>
-    <h1 className="mt-4 text-3xl font-semibold">카드 내역 캡처</h1>
+    <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h1 className="text-3xl font-semibold">카드 내역 캡처</h1>
+      <AiModelLabel model={aiModel} />
+    </div>
     <p className="mt-3 text-sm leading-7">신한·국민·현대·우리카드의 원화 일시불 내역을 지원해요. 같은 카드사 캡처를 한 번에 5장까지, 가구당 하루 20장까지 분석할 수 있어요.</p>
     <p className="mt-2 text-sm leading-7">이름·휴대전화번호·전체 카드번호·계좌번호는 미리 가려 주세요. 서버가 감지한 승인번호와 가맹점 번호 등을 가린 뒤 OpenAI로 이미지를 보내요. 사진은 보관하지 않고 확인한 거래만 저장해요.</p>
     <fieldset disabled={busy || retryPending || rows.length > 0} className="mt-6 grid min-w-0 gap-4 sm:grid-cols-3">
