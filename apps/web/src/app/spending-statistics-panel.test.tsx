@@ -368,6 +368,15 @@ describe("SpendingStatisticsPanel", () => {
     expect(screen.queryByRole("heading", { name: "결제자" })).toBeNull();
   });
 
+  test("keeps statistics available without AI consent and hides the question form", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse(monthlyStatistics)));
+    render(<SpendingStatisticsPanel aiEnabled={false} refreshKey={0} />);
+
+    expect(await screen.findByText("총지출")).toBeDefined();
+    expect(screen.queryByRole("textbox", { name: "가계 지출 질문" })).toBeNull();
+    expect(screen.getByRole("link", { name: "개인정보 설정 열기" }).getAttribute("href")).toBe("/privacy/settings");
+  });
+
   test("asks a free-form question and shows evidence transactions", async () => {
     const user = userEvent.setup();
     const fetchMock = vi
@@ -397,6 +406,7 @@ describe("SpendingStatisticsPanel", () => {
 
     render(<SpendingStatisticsPanel refreshKey={0} />);
     await screen.findByText("총지출");
+    expect(screen.getByText(/OpenAI 국외 이전에 동의한 구성원의 거래만 분석해요/)).toBeDefined();
     await user.type(
       screen.getByRole("textbox", { name: "가계 지출 질문" }),
       "식비가 왜 늘었어?",
@@ -409,7 +419,7 @@ describe("SpendingStatisticsPanel", () => {
     expect(screen.getByText("48,000원")).toBeDefined();
     expect(screen.getByText("오늘 19번 더 물어볼 수 있어요.")).toBeDefined();
     expect(
-      screen.getByText("합계는 조회 조건의 전체 거래 기준이며, 근거 거래는 일부만 표시돼요."),
+      screen.getByText("분석 대상 거래를 모두 합산하고, 근거 거래는 일부만 보여드려요."),
     ).toBeDefined();
     expect(fetchMock.mock.calls[2][0]).toContain("/statistics/spending-answers");
     expect(fetchMock.mock.calls[2][1]).toMatchObject({

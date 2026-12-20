@@ -162,7 +162,11 @@ export function CategoryTransactionsDialog(props: Props) {
                           <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{transaction.merchant}</span>
                           <span className="shrink-0 font-ui font-semibold tabular-nums">{amountFormatter.format(transaction.amount)}원</span>
                         </span>
-                        <span className="mt-1 block text-sm text-stone-600 [overflow-wrap:anywhere]">{members.find((member) => member.userId === transaction.payerId)?.displayName ?? "결제자"}{transaction.description ? ` · ${transaction.description}` : ""}</span>
+                        <span className="mt-1 block text-sm text-stone-600 [overflow-wrap:anywhere]">
+                          {members.find((member) => member.userId === transaction.payerId)?.displayName ?? "결제자"}
+                          {transaction.installmentMonths ? ` · ${transaction.installmentMonths}개월 할부` : ""}
+                          {transaction.description ? ` · ${transaction.description}` : ""}
+                        </span>
                       </button>
                     </li>
                   ))}

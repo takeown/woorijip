@@ -5,6 +5,7 @@ import com.woorijip.api.ai.OpenAiProperties
 import com.woorijip.api.auth.CurrentUser
 import com.woorijip.api.error.ApiException
 import com.woorijip.api.error.ErrorCode
+import com.woorijip.api.privacy.PrivacyConsentService
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.OffsetDateTime
@@ -38,11 +39,13 @@ class SpendingAnalysisService(
     private val generator: SpendingAnalysisGenerator,
     private val sensitiveInputGuard: AiSensitiveInputGuard,
     private val properties: OpenAiProperties,
+    private val privacyConsentService: PrivacyConsentService,
 ) {
     fun answer(
         currentUser: CurrentUser,
         question: String,
     ): SpendingAnalysisAnswer {
+        privacyConsentService.requireAiOverseasTransfer(currentUser.id)
         sensitiveInputGuard.requireSafe(listOf(question))
         val dailyLimit = properties.analysisDailyRequestLimit.coerceAtLeast(1)
         val now = OffsetDateTime.now(SEOUL)

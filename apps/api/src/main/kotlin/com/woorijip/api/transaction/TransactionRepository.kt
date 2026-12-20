@@ -148,6 +148,7 @@ interface TransactionRepository : CrudRepository<Transaction, Long> {
             payment_method = :paymentMethod,
             card_issuer = :cardIssuer,
             stored_value_account_id = :storedValueAccountId,
+            installment_months = :installmentMonths,
             occurred_at = :occurredAt,
             updated_at = :updatedAt
         WHERE id = :id
@@ -167,6 +168,7 @@ interface TransactionRepository : CrudRepository<Transaction, Long> {
         paymentMethod: String,
         cardIssuer: String?,
         storedValueAccountId: Long?,
+        installmentMonths: Int?,
         occurredAt: OffsetDateTime,
         updatedAt: OffsetDateTime,
     ): Int

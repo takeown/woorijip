@@ -3,6 +3,7 @@
 import { FocusEvent, FormEvent, useRef, useState } from "react";
 import { cardIssuers, type PaymentMethod } from "./payment-details";
 import { TransactionClassificationFields } from "./transaction-classification-fields";
+import { TransactionInstallmentField } from "./transaction-installment-field";
 import type {
   TransactionCategory,
   TransactionTag,
@@ -133,6 +134,7 @@ export function TransactionForm({
     const form = event.currentTarget;
     const formData = new FormData(form);
     const occurredAt = String(formData.get("occurredAt") ?? "").trim();
+    const installmentMonths = formData.get("installmentMonths");
 
     try {
       const csrfResponse = await fetch(`${apiUrl}/auth/csrf`, {
@@ -162,6 +164,7 @@ export function TransactionForm({
           paymentMethod,
           cardIssuer: paymentMethod === "CARD" ? formData.get("cardIssuer") : null,
           storedValueAccountId: storedValueAccountId ? Number(storedValueAccountId) : null,
+          installmentMonths: installmentMonths ? Number(installmentMonths) : null,
           occurredAt: occurredAt
             ? new Date(occurredAt).toISOString()
             : new Date().toISOString(),
@@ -355,6 +358,8 @@ export function TransactionForm({
         </select>
         <p className="mt-2 text-xs text-stone-500">카드는 연결 카드, QR은 스캔 결제 경로를 뜻합니다.</p>
       </div>
+
+      {paymentMethod === "CARD" && !storedValueAccountId ? <TransactionInstallmentField /> : null}
 
       <div>
         <label className="mb-2 block text-sm font-medium text-stone-700" htmlFor="occurredAt">

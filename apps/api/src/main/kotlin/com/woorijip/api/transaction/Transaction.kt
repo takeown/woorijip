@@ -22,6 +22,7 @@ data class Transaction(
     val paymentMethod: PaymentMethod,
     val cardIssuer: CardIssuer?,
     val storedValueAccountId: Long? = null,
+    val installmentMonths: Int? = null,
     val occurredAt: OffsetDateTime,
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime = createdAt,

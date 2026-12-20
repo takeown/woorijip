@@ -1,5 +1,6 @@
 "use client";
 
+import { AiModelLabel } from "./ai-model-label";
 import { FormEvent, useState } from "react";
 import {
   cardIssuers,
@@ -49,6 +50,7 @@ type ApiProblem = {
 };
 
 type AiTransactionDraftFormProps = {
+  aiModel?: string;
   onCreated: () => Promise<void> | void;
   householdMembers: HouseholdMember[];
   storedValueAccounts?: StoredValueAccount[];
@@ -57,6 +59,7 @@ type AiTransactionDraftFormProps = {
 const maxAiRequests = 3;
 
 export function AiTransactionDraftForm({
+  aiModel,
   onCreated,
   householdMembers,
   storedValueAccounts = [],
@@ -218,9 +221,12 @@ export function AiTransactionDraftForm({
     <div>
       <form className="space-y-4" onSubmit={generateDraft}>
         <div>
-          <label className="mb-2 block text-sm font-medium text-stone-700" htmlFor="ai-message">
-            자연어로 입력
-          </label>
+          <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <label className="text-sm font-medium text-stone-700" htmlFor="ai-message">
+              자연어로 입력
+            </label>
+            <AiModelLabel model={aiModel} />
+          </div>
           <textarea
             className="min-h-28 w-full resize-y rounded-xl border border-stone-300 px-4 py-3 outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
             id="ai-message"
