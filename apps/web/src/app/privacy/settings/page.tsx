@@ -24,6 +24,16 @@ function PrivacySettings({ initialStatus }: { initialStatus: PrivacyConsentStatu
       <div className="mt-6">
         <PrivacyConsentForm initialStatus={status} onSaved={(next) => { setStatus(next); setSaved(true); }} settings />
       </div>
+      <div className="mt-5 border-t border-border-soft pt-2 text-center">
+        <a
+          className="inline-flex min-h-11 items-center rounded px-2 text-sm font-medium text-accent underline underline-offset-4 hover:text-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus active:bg-accent-soft"
+          href="/third-party-notices.txt"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          오픈소스 라이선스<span className="sr-only"> (새 탭에서 열기)</span>
+        </a>
+      </div>
     </section>
   );
 }
